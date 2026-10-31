@@ -21,6 +21,7 @@ This project follows semantic versioning.
 ### Added
 
 - Add the `chatgpt_share` tool and `/gpt-share` command to read public ChatGPT share links into the agent context, with `last_turns` selection and a `max_chars` budget.
+- Add a Nix package output that assembles the extension directory with only the `chatgpt-share` extension and its runtime dependencies, so template demos do not load.
 
 ### Changed
 

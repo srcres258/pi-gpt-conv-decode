@@ -61,6 +61,58 @@
             fi
           '';
         };
+
+      # Pi loads a package as a plain directory. Ship only the ChatGPT share
+      # extension: the template demos are development fixtures, not part of the
+      # end-user package. Pi supplies the peer dependencies itself.
+      #
+      # importNpmLock ships its own npmConfigHook that understands the rewritten
+      # lockfile. buildNpmPackage expects a real npm cache instead, so build the
+      # node_modules tree with buildNodeModules and assemble the package by hand.
+      mkPiExtension =
+        pkgs:
+        let
+          nodeModules = pkgs.importNpmLock.buildNodeModules {
+            npmRoot = ./.;
+            nodejs = pkgs.nodejs_24;
+            derivationArgs = {
+              npmInstallFlags = [
+                "--omit=dev"
+                "--omit=peer"
+                "--ignore-scripts"
+              ];
+              npmRebuildFlags = [ "--ignore-scripts" ];
+            };
+          };
+        in
+        pkgs.stdenvNoCC.mkDerivation {
+          pname = "pi-gpt-conv-decode";
+          version = (pkgs.lib.importJSON ./package.json).version;
+          src = ./.;
+          dontConfigure = true;
+          dontBuild = true;
+          nativeBuildInputs = [ pkgs.jq ];
+          installPhase = ''
+            runHook preInstall
+            mkdir -p $out/extensions $out/lib
+            cp -a README.md LICENSE $out/
+            cp -a extensions/chatgpt-share.ts $out/extensions/
+            cp -a lib/chatgpt-share.ts lib/chatgpt-share-fetch.ts $out/lib/
+            cp -a ${nodeModules}/node_modules $out/node_modules
+
+            jq '
+              del(.scripts, .devDependencies, .files, .overrides)
+              | del(.pi.skills, .pi.prompts, .pi.themes)
+              | .pi.extensions = ["./extensions/chatgpt-share.ts"]
+            ' package.json > $out/package.json
+            runHook postInstall
+          '';
+          meta = {
+            description = "Read public ChatGPT share links into the Pi coding agent context";
+            homepage = "https://github.com/srcres258/pi-gpt-conv-decode";
+            license = pkgs.lib.licenses.mit;
+          };
+        };
     in
     {
       devShells = forAllSystems (
@@ -84,9 +136,18 @@
         }
       );
 
-      packages = forAllSystems (system: {
-        pi = pi.packages.${system}.pi;
-      });
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          extension = mkPiExtension pkgs;
+        in
+        {
+          default = extension;
+          pi-gpt-conv-decode = extension;
+          pi = pi.packages.${system}.pi;
+        }
+      );
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
     };

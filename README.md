@@ -86,6 +86,30 @@ Tool parameters mirror the command:
 | `themes/` | Pi themes |
 | `docs/` | Optional supporting docs (usage, examples, release, ADRs) |
 
+## Nix package
+
+`packages.default` builds the extension as a read-only package directory that
+Pi can load. It is pruned to the `chatgpt-share` extension: `package.json`,
+`extensions/chatgpt-share.ts`, the two `lib/` modules it imports, and only the
+runtime dependencies in `node_modules`. Template demo extensions are not
+shipped, and peer dependencies are supplied by the Pi host.
+
+```bash
+nix build .#default
+pi -e $(nix build .#default --print-out-paths --no-link)
+```
+
+Store paths change on every rebuild, so declarative installs should regenerate
+the Pi settings instead of pinning one path. With Home Manager:
+
+```nix
+home.file.".pi/agent/settings.json".text = builtins.toJSON {
+  packages = [ "${inputs.pi-gpt-conv-decode.packages.${pkgs.system}.default}" ];
+};
+```
+
+`nix build .#pi` still builds the pinned Pi host CLI from the flake input.
+
 ## Development
 
 ### Nix dev shell
