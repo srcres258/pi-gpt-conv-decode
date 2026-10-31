@@ -5,5 +5,8 @@ result
 result-*
 .direnv/
 
+# Project-local Pi settings (installed package state)
+.pi/
+
 # Local logs and reports
 *.log
