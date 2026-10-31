@@ -63,8 +63,9 @@
         };
 
       # Pi loads a package as a plain directory. Ship only the ChatGPT share
-      # extension: the template demos are development fixtures, not part of the
-      # end-user package. Pi supplies the peer dependencies itself.
+      # extension and its runtime files: template demos, the repository README
+      # and npm-only metadata are not part of the end-user package. Pi supplies
+      # the peer dependencies itself.
       #
       # importNpmLock ships its own npmConfigHook that understands the rewritten
       # lockfile. buildNpmPackage expects a real npm cache instead, so build the
@@ -95,13 +96,18 @@
           installPhase = ''
             runHook preInstall
             mkdir -p $out/extensions $out/lib
-            cp -a README.md LICENSE $out/
+            cp -a LICENSE $out/
             cp -a extensions/chatgpt-share.ts $out/extensions/
             cp -a lib/chatgpt-share.ts lib/chatgpt-share-fetch.ts $out/lib/
             cp -a ${nodeModules}/node_modules $out/node_modules
+            # cp -a preserves the read-only store permissions; make the
+            # directory writable just long enough to drop npm's metadata.
+            chmod u+w $out/node_modules
+            rm -f $out/node_modules/.package-lock.json
+            chmod u-w $out/node_modules
 
             jq '
-              del(.scripts, .devDependencies, .files, .overrides)
+              del(.scripts, .devDependencies, .files, .overrides, .keywords, .private)
               | del(.pi.skills, .pi.prompts, .pi.themes)
               | .pi.extensions = ["./extensions/chatgpt-share.ts"]
             ' package.json > $out/package.json

@@ -23,6 +23,7 @@ This project follows semantic versioning.
 - Add the `chatgpt_share` tool and `/gpt-share` command to read public ChatGPT share links into the agent context, with `last_turns` selection and a `max_chars` budget.
 - Add a Nix package output that assembles the extension directory with only the `chatgpt-share` extension and its runtime dependencies, so template demos do not load.
 - Add a Nix package CI workflow that builds the pruned package and verifies it loads in Pi.
+- Drop the repository README and npm-only metadata from the Nix package output.
 
 ### Changed
 
