@@ -262,6 +262,36 @@ test("simplifyMarkup turns template-literal blocks into fenced code", () => {
   assert.match(simplifyMarkup("inline {`x`} stays"), /\{`x`\}/);
 });
 
+test("simplifyMarkup replaces heavy GenUI components", () => {
+  const input = [
+    'Before <Chart content={{"chartType":"line","data":[{"n":1}]}}/> after',
+    '<svg viewBox="0 0 10 10"><line x1="0" y1="0" x2="1" y2="1"/>{#each xs as p}{p.t}{/each}</svg>',
+    "<caption>axis note</caption>",
+    '<grid columns={3}><grid-item>cell one</grid-item><grid-item>cell two</grid-item></grid>',
+    '<math value={String.raw`D=x\\frac{d}{dx}`}/>',
+    "<math value={`D(x^{${n}})`}/>",
+    '<LearningViz type_id="INTEGRAL">\\int_0^x f(t)\\,dt</LearningViz>',
+    "{@body const [n,setN] = DIL.useState(3)}",
+    '<text weight="medium" tabularNums>{n}</text>',
+    '<slider min={0} max={6}/>',
+    "选择幂次 n",
+    "```html",
+    '<Chart content={{x:1}}/>',
+    "```",
+  ].join("\n");
+  const output = simplifyMarkup(input);
+  assert.match(output, /Before \[chart\] after/);
+  assert.match(output, /\[diagram\]/);
+  assert.match(output, /axis note/);
+  assert.match(output, /cell one/);
+  assert.match(output, /cell two/);
+  assert.match(output, /\$D=x\\frac\{d\}\{dx\}\$/);
+  assert.match(output, /\[math\]/);
+  assert.match(output, /\$\\int_0\^x f\(t\)\\,dt\$/);
+  assert.doesNotMatch(output, /\{@body|<slider|<svg|<grid|<math|LearningViz|<caption|\{n\}/);
+  assert.match(output, /```html\n<Chart content=\{\{x:1\}\}\/>\n```/);
+});
+
 test("groupTurns starts a new turn on each user message", async () => {
   const conversation = await loadConversation();
   const turns = groupTurns(conversation.messages);

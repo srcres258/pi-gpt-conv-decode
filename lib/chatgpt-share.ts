@@ -199,12 +199,25 @@ function partsToText(
 
 const LINK_TAG = /<Link\b([^>]*)\/>/g;
 const CITE_TAG = /<Cite\b[^>]*\/>/g;
-// ChatGPT renders some rich answers with GenUI wrapper tags. They carry layout
-// attributes, not content, so drop the tags and keep their text.
-const GENUI_TAG = /<\/?(?:box|row|col|text|icon|divider)\b[^>]*>/gi;
-const GENUI_OPEN_TAG = /<(?:box|row|col|text)\b[^>]*>/gi;
-const GENUI_CLOSE_TAG = /<\/(?:box|row|col|text)\s*>/gi;
+// ChatGPT renders some rich answers with GenUI tags. Wrapper tags carry layout
+// attributes rather than content, so drop them and keep their text.
+const GENUI_TAG =
+  /<\/?(?:box|row|col|text|icon|divider|grid-item|grid|caption|slider)\b[^>]*>/gi;
+const GENUI_OPEN_TAG = /<(?:box|row|col|text|grid-item|grid)\b[^>]*>/gi;
+const GENUI_CLOSE_TAG = /<\/(?:box|row|col|text|grid-item|grid)\s*>/gi;
 const GENUI_INDENT = 2;
+
+// Rich components: chart data, diagrams, and runtime-only widgets.
+const CHART_COMPONENT = /<Chart\b[\s\S]*?\/>/gi;
+const SVG_BLOCK = /<svg\b[\s\S]*?<\/svg>/gi;
+const LEARNING_VIZ_BLOCK = /<LearningViz\b[^>]*>([\s\S]*?)<\/LearningViz>/gi;
+const MATH_TAG = /<math\b([^>]*)\/>/gi;
+const GENERIC_COMPONENT = /<([A-Z][A-Za-z0-9]*)\b[\s\S]*?\/>/g;
+
+// DIL/Svelte runtime directives and simple interpolations.
+const DIL_DIRECTIVE = /^\s*\{(?:@|#|\/|:)/;
+const DIL_INTERPOLATION = /^\s*\{\w[\w.]*\}\s*$/;
+
 // ChatGPT stores preserveWhitespace text as a JS template literal: {`...`}.
 const TEMPLATE_LITERAL_BLOCK = /\{`([\s\S]*?)`\}/g;
 const TAG_ATTRIBUTE = /([A-Za-z_][\w-]*)="([^"]*)"/g;
@@ -227,10 +240,22 @@ function renderLinkTag(attributes: string): string {
   return url ?? title ?? "";
 }
 
+function renderMathTag(attributes: string): string {
+  const raw =
+    attributes.match(/value=\{String\.raw`([^`]*)`\}/i)?.[1] ??
+    attributes.match(/value=\{`([^`]*)`\}/i)?.[1] ??
+    attributes.match(/value="([^"]*)"/i)?.[1];
+  if (!raw || raw.includes("${")) {
+    return "[math]";
+  }
+  return `$${raw.trim()}$`;
+}
+
 /**
  * ChatGPT stores some UI widgets inline as custom tags. Links and citations are
- * rewritten, GenUI wrappers are removed, and fenced code blocks are left
- * untouched so real markup inside code stays intact.
+ * rewritten, rich components are replaced with short placeholders, GenUI
+ * wrappers are removed, and fenced code blocks are left untouched so real
+ * markup inside code stays intact.
  */
 export function simplifyMarkup(text: string): string {
   return text
@@ -245,8 +270,16 @@ export function simplifyMarkup(text: string): string {
  * for lists and ASCII trees.
  */
 function simplifyProse(chunk: string): string {
+  const prepared = chunk
+    .replace(SVG_BLOCK, "[diagram]")
+    .replace(CHART_COMPONENT, "[chart]")
+    .replace(LEARNING_VIZ_BLOCK, (_match, inner: string) => {
+      const latex = inner.trim();
+      return latex ? `$${latex}$` : "";
+    });
+
   let depth = 0;
-  const lines = chunk.split("\n").map((line) => {
+  const lines = prepared.split("\n").map((line) => {
     const openCount = (line.match(GENUI_OPEN_TAG) ?? []).length;
     const closeCount = (line.match(GENUI_CLOSE_TAG) ?? []).length;
     const wrapperIndent = depth * GENUI_INDENT;
@@ -254,7 +287,15 @@ function simplifyProse(chunk: string): string {
     let content = line
       .replace(LINK_TAG, (_match, attributes: string) => renderLinkTag(attributes))
       .replace(CITE_TAG, "")
-      .replace(GENUI_TAG, "");
+      .replace(MATH_TAG, (_match, attributes: string) => renderMathTag(attributes))
+      .replace(GENUI_TAG, "")
+      .replace(GENERIC_COMPONENT, (_match, name: string) => `[${name.toLowerCase()}]`);
+
+    // A directive can be wrapped in a GenUI tag, so check the stripped text too.
+    const stripped = content.trim();
+    if (DIL_DIRECTIVE.test(stripped) || DIL_INTERPOLATION.test(stripped)) {
+      content = "";
+    }
 
     if (content.trim()) {
       const indent = content.length - content.trimStart().length;
