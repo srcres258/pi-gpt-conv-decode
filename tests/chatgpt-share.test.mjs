@@ -194,6 +194,74 @@ test("simplifyMarkup leaves fenced code blocks untouched", () => {
   assert.match(output, /<Link url="https:\/\/inside\.test" title="code"\/>/);
 });
 
+test("simplifyMarkup removes GenUI wrapper tags outside code", () => {
+  const input = [
+    "<box gap={3}>",
+    "  <row align=start gap={3}>",
+    '    <icon name="github" size="xl"/>',
+    '    <text color="secondary" size="xs">community template</text>',
+    "  </row>",
+    '  <divider color="subtle"/>',
+    "  <box>keep <box>nested</box> text</box>",
+    "</box>",
+    "```html",
+    "<box>code</box>",
+    "```",
+  ].join("\n");
+  const output = simplifyMarkup(input);
+  const [prose, code] = output.split("```html");
+  assert.doesNotMatch(prose, /<\/?(?:box|row|col|text|icon|divider)\b/i);
+  assert.match(prose, /community template/);
+  assert.match(prose, /keep\s+nested\s+text/);
+  assert.match(code, /<box>code<\/box>/);
+});
+
+test("simplifyMarkup dedents text left behind by GenUI wrappers", () => {
+  const input = [
+    "<box>",
+    "  <row>",
+    "    <text>hello</text>",
+    "    **card**",
+    "",
+    "    paragraph",
+    "  </row>",
+    "</box>",
+  ].join("\n");
+  const output = simplifyMarkup(input);
+  assert.match(output, /^hello$/m);
+  assert.match(output, /^\*\*card\*\*$/m);
+  assert.match(output, /^paragraph$/m);
+  assert.doesNotMatch(output, /^ {2,}\S/m);
+});
+
+test("simplifyMarkup keeps tree and list indentation inside wrappers", () => {
+  const tree = [
+    "<text preserveWhitespace>{`tree",
+    "├── a",
+    "│   └── b",
+    "└── c`}</text>",
+  ].join("\n");
+  const treeOutput = simplifyMarkup(tree);
+  assert.match(treeOutput, /^├── a$/m);
+  assert.match(treeOutput, /^│   └── b$/m);
+
+  const list = ["<box>", "  - item", "    - nested", "</box>"].join("\n");
+  assert.match(simplifyMarkup(list), /^- item\n {2}- nested$/m);
+});
+
+test("simplifyMarkup turns template-literal blocks into fenced code", () => {
+  const input = [
+    "<text preserveWhitespace>{`tree",
+    "├── a",
+    "│   └── b",
+    "└── c`}</text>",
+  ].join("\n");
+  const output = simplifyMarkup(input);
+  assert.doesNotMatch(output, /\{`|`\}/);
+  assert.match(output, /```\ntree\n├── a\n│   └── b\n└── c\n```/);
+  assert.match(simplifyMarkup("inline {`x`} stays"), /\{`x`\}/);
+});
+
 test("groupTurns starts a new turn on each user message", async () => {
   const conversation = await loadConversation();
   const turns = groupTurns(conversation.messages);

@@ -199,6 +199,14 @@ function partsToText(
 
 const LINK_TAG = /<Link\b([^>]*)\/>/g;
 const CITE_TAG = /<Cite\b[^>]*\/>/g;
+// ChatGPT renders some rich answers with GenUI wrapper tags. They carry layout
+// attributes, not content, so drop the tags and keep their text.
+const GENUI_TAG = /<\/?(?:box|row|col|text|icon|divider)\b[^>]*>/gi;
+const GENUI_OPEN_TAG = /<(?:box|row|col|text)\b[^>]*>/gi;
+const GENUI_CLOSE_TAG = /<\/(?:box|row|col|text)\s*>/gi;
+const GENUI_INDENT = 2;
+// ChatGPT stores preserveWhitespace text as a JS template literal: {`...`}.
+const TEMPLATE_LITERAL_BLOCK = /\{`([\s\S]*?)`\}/g;
 const TAG_ATTRIBUTE = /([A-Za-z_][\w-]*)="([^"]*)"/g;
 
 function renderLinkTag(attributes: string): string {
@@ -220,22 +228,63 @@ function renderLinkTag(attributes: string): string {
 }
 
 /**
- * ChatGPT stores some UI widgets inline as custom tags. Only the unambiguous
- * ones are rewritten, and fenced code blocks are left untouched so real markup
- * inside code stays intact.
+ * ChatGPT stores some UI widgets inline as custom tags. Links and citations are
+ * rewritten, GenUI wrappers are removed, and fenced code blocks are left
+ * untouched so real markup inside code stays intact.
  */
 export function simplifyMarkup(text: string): string {
   return text
     .split(/(```[\s\S]*?```)/g)
-    .map((part, index) => {
-      if (index % 2 === 1) {
-        return part;
-      }
-      return part
-        .replace(LINK_TAG, (_match, attributes: string) => renderLinkTag(attributes))
-        .replace(CITE_TAG, "");
-    })
+    .map((part, index) => (index % 2 === 1 ? part : simplifyProse(part)))
     .join("");
+}
+
+/**
+ * Wrapper tags leave their indentation behind, which Markdown reads as code
+ * blocks. Dedent by the removed nesting depth, keeping relative indentation
+ * for lists and ASCII trees.
+ */
+function simplifyProse(chunk: string): string {
+  let depth = 0;
+  const lines = chunk.split("\n").map((line) => {
+    const openCount = (line.match(GENUI_OPEN_TAG) ?? []).length;
+    const closeCount = (line.match(GENUI_CLOSE_TAG) ?? []).length;
+    const wrapperIndent = depth * GENUI_INDENT;
+
+    let content = line
+      .replace(LINK_TAG, (_match, attributes: string) => renderLinkTag(attributes))
+      .replace(CITE_TAG, "")
+      .replace(GENUI_TAG, "");
+
+    if (content.trim()) {
+      const indent = content.length - content.trimStart().length;
+      content = content.slice(Math.min(indent, wrapperIndent));
+    }
+
+    depth = Math.max(0, depth + openCount - closeCount);
+    return content;
+  });
+
+  const text = lines
+    .join("\n")
+    .replace(/^[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n");
+
+  return unwrapTemplateLiteralBlocks(text);
+}
+
+/**
+ * A multi-line template literal is rendered as one long inline code span and
+ * loses its line structure. Turn it into a fenced block instead; single-line
+ * literals and content that already contains a fence are left alone.
+ */
+function unwrapTemplateLiteralBlocks(text: string): string {
+  return text.replace(TEMPLATE_LITERAL_BLOCK, (match, inner: string) => {
+    if (!inner.includes("\n") || inner.includes("```")) {
+      return match;
+    }
+    return `\n\`\`\`\n${inner.replace(/^\n+|\n+$/g, "")}\n\`\`\`\n`;
+  });
 }
 
 /**
