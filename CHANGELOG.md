@@ -18,6 +18,14 @@ This project follows semantic versioning.
 
 ## Unreleased
 
+### Added
+
+- Add the `chatgpt_share` tool and `/gpt-share` command to read public ChatGPT share links into the agent context, with `last_turns` selection and a `max_chars` budget.
+
+### Changed
+
+- Verify against the Pi SDK 1.4.0 wave, widen public peer ranges to `>=1.4.0 <2.0.0`, and pin the `typebox` dev dependency to a range instead of `latest`.
+
 ## [0.3.3] - 2026-10-19
 
 ### Changed
