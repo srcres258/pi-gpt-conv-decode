@@ -108,6 +108,9 @@ home.file.".pi/agent/settings.json".text = builtins.toJSON {
 };
 ```
 
+CI builds this package on Ubuntu when the flake, manifest or extension
+sources change (`.github/workflows/nix.yml`) and verifies that it loads in Pi.
+
 `nix build .#pi` still builds the pinned Pi host CLI from the flake input.
 
 ## Development

@@ -1,0 +1,96 @@
+name: Nix package
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - flake.nix
+      - flake.lock
+      - package.json
+      - package-lock.json
+      - "extensions/**"
+      - "lib/**"
+      - .github/workflows/nix.yml
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - package.json
+      - package-lock.json
+      - "extensions/**"
+      - "lib/**"
+      - .github/workflows/nix.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and load the extension package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Build the Nix package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=$(nix build .#default --print-out-paths --no-link)
+          echo "package=$package" >> "$GITHUB_ENV"
+          echo "Built $package"
+
+      - name: Check the pruned package layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$package/package.json"
+          test -f "$package/extensions/chatgpt-share.ts"
+          test -f "$package/lib/chatgpt-share.ts"
+          test -f "$package/lib/chatgpt-share-fetch.ts"
+          test -d "$package/node_modules/turbo-stream"
+          test ! -e "$package/extensions/hello.ts"
+          test ! -e "$package/skills"
+          test ! -e "$package/prompts"
+          test ! -e "$package/themes"
+          jq -e '.pi.extensions == ["./extensions/chatgpt-share.ts"]' "$package/package.json" >/dev/null
+          jq -e '(.pi.skills == null) and (.pi.prompts == null) and (.pi.themes == null)' "$package/package.json" >/dev/null
+          jq -e '(.devDependencies == null) and (.scripts == null)' "$package/package.json" >/dev/null
+
+      - name: Load the package in Pi
+        shell: bash
+        run: |
+          set -euo pipefail
+          pi_cli="node_modules/@earendil-works/pi-coding-agent/$(node -p "require('./node_modules/@earendil-works/pi-coding-agent/package.json').bin.pi")"
+          { printf '%s\n' '{"type":"prompt","message":"/gpt-share not-a-url"}'; sleep 3; } \
+            | node "$pi_cli" --offline --no-session --no-tools --no-extensions \
+                --no-skills --no-context-files --no-prompt-templates --no-mcp \
+                -e "$package" --mode rpc | tee /tmp/rpc.log
+          grep -q 'chatgpt-share failed (invalid-url)' /tmp/rpc.log
+          if grep -q 'Pi extension template loaded' /tmp/rpc.log; then
+            echo "template demo extension leaked into the package" >&2
+            exit 1
+          fi
