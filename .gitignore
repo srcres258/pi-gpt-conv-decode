@@ -1,0 +1,9 @@
+node_modules/
+
+# Nix
+result
+result-*
+.direnv/
+
+# Local logs and reports
+*.log
