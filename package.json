@@ -1,7 +1,7 @@
 {
   "name": "pi-gpt-conv-decode",
   "version": "0.3.1",
-  "description": "Pi package pi-gpt-conv-decode",
+  "description": "Read public ChatGPT share links into the Pi coding agent context",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -10,6 +10,7 @@
     "pi-package",
     "pi",
     "agent-skill",
+    "chatgpt",
     "typescript"
   ],
   "repository": {
@@ -26,7 +27,9 @@
     "skills/",
     "prompts/",
     "themes/",
-    "docs/",
+    "docs/examples.md",
+    "docs/pi-sdk-compatibility.md",
+    "docs/verification/pi-sdk-smoke.json",
     "README.md",
     "LICENSE",
     "SECURITY.md",
@@ -34,7 +37,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/greeting.test.mjs tests/format-table.test.mjs tests/config-contract.test.mjs tests/error-contract.test.mjs tests/smoke.test.mjs tests/review-guardrails.test.mjs tests/extension-entrypoints.test.mjs tests/pi-sdk-smoke-contract.test.mjs tests/release-trigger-contract.test.mjs tests/chatgpt-share.test.mjs",
+    "test": "node --test tests/greeting.test.mjs tests/format-table.test.mjs tests/config-contract.test.mjs tests/error-contract.test.mjs tests/smoke.test.mjs tests/review-guardrails.test.mjs tests/extension-entrypoints.test.mjs tests/pi-sdk-smoke-contract.test.mjs tests/chatgpt-share.test.mjs",
     "ci": "npm run typecheck && npm test && npm run smoke:pi && npm run review:guardrails && npm run pack:check",
     "review:guardrails": "node scripts/check-review-guardrails.mjs",
     "smoke:pi": "node scripts/pi-sdk-smoke.mjs",

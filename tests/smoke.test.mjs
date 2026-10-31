@@ -22,11 +22,6 @@ const STALE_DOC_PATTERNS = [
 ];
 
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-const cliPackageJson = repositoryHasCliPackage
-  ? JSON.parse(await readFile(CLI_PACKAGE_PATH, "utf8"))
-  : null;
-const autoReleaseWorkflow = await readFile(new URL("../.github/workflows/auto-release.yml", import.meta.url), "utf8");
-const publishWorkflow = await readFile(new URL("../.github/workflows/publish.yml", import.meta.url), "utf8");
 const exampleTheme = JSON.parse(await readFile(new URL("../themes/example-theme.json", import.meta.url), "utf8"));
 const examplePrompt = await readFile(new URL("../prompts/example.md", import.meta.url), "utf8");
 const exampleSkill = await readFile(new URL("../skills/example-skill/SKILL.md", import.meta.url), "utf8");
@@ -112,6 +107,17 @@ test("package tarball includes documented extensions", () => {
   }
 });
 
+test("package tarball ships user docs only", () => {
+  const packed = packedPaths();
+  for (const path of [
+    "docs/examples.md",
+    "docs/pi-sdk-compatibility.md",
+    "docs/verification/pi-sdk-smoke.json",
+  ]) {
+    assert.ok(packed.has(path), `${path} must be in the npm tarball`);
+  }
+});
+
 test("repository-only files are excluded from the root package tarball", { skip: repositoryOnly }, () => {
   const packed = packedPaths();
 
@@ -123,52 +129,16 @@ test("repository-only files are excluded from the root package tarball", { skip:
   }
 });
 
-test("repository root is private template source", () => {
+test("repository root stays private and ships no publish workflow", () => {
   assert.equal(packageJson.private, true);
   assert.equal(packageJson.publishConfig, undefined);
-});
-
-test(
-  "create-pi-extension CLI package is published publicly",
-  { skip: repositoryOnly },
-  () => {
-    assert.notEqual(cliPackageJson.private, true);
-    assert.equal(cliPackageJson.publishConfig?.access, "public");
-  },
-);
-
-test("template includes npm release workflow handoff", () => {
-  assert.match(autoReleaseWorkflow, /actions:\s*write/);
-  assert.match(autoReleaseWorkflow, /contents:\s*write/);
-  assert.match(autoReleaseWorkflow, /gh workflow run publish\.yml/);
-  assert.match(publishWorkflow, /id-token:\s*write/);
-  assert.match(publishWorkflow, /workflow_dispatch:/);
-  assert.match(publishWorkflow, /npm publish --access public/);
-});
-
-test("publish workflow targets create-pi-extension monorepo package", () => {
-  assert.match(publishWorkflow, /packages\/create-pi-extension/);
-  assert.match(publishWorkflow, /sync:template/);
-  assert.match(publishWorkflow, /create-pi-extension/);
-  assert.match(publishWorkflow, /template\//);
-});
-
-test("publish workflow distinguishes unregistered package from already-published version", () => {
-  assert.match(publishWorkflow, /not registered on npm yet/);
-  assert.match(publishWorkflow, /publish intentionally skipped/);
-  assert.match(publishWorkflow, /first-publish--trusted-publisher-not-configured/);
-  assert.match(publishWorkflow, /npm error code E404/);
-});
-
-test("release docs document first publish and Trusted Publisher troubleshooting", async () => {
-  const releaseDoc = await readFile(join(DOCS_DIR, "release.md"), "utf8");
-  assert.match(releaseDoc, /### First publish \/ Trusted Publisher not configured/);
-  const section = releaseDoc
-    .split("### First publish / Trusted Publisher not configured")[1]
-    .split(/^## /m)[0];
-  assert.match(section, /publish intentionally skipped/);
-  assert.match(section, /npm error code E404/);
-  assert.match(section, /workflow_dispatch/);
+  for (const workflow of ["publish.yml", "auto-release.yml"]) {
+    assert.equal(
+      existsSync(new URL(`../.github/workflows/${workflow}`, import.meta.url)),
+      false,
+      `${workflow} must not exist while the package is private`,
+    );
+  }
 });
 
 test("ci pack check targets create-pi-extension workspace", { skip: repositoryOnly }, () => {
@@ -292,46 +262,4 @@ test("docs do not reference resolved follow-up issue placeholders", async () => 
       );
     }
   }
-});
-
-test("examples quickstart enters the generated package before loading it", { skip: repositoryOnly }, async () => {
-  const examples = await readFile(new URL("../docs/examples.md", import.meta.url), "utf8");
-  assert.match(
-    examples,
-    /```bash\r?\nbunx create-pi-extension my-pi-package\r?\ncd my-pi-package\r?\n```/,
-    "the example must enter the generated directory before running pi -e .",
-  );
-  assert.match(examples, /scaffolded project with `pi -e \.`/);
-});
-
-test("maintainer docs describe the actual npm run ci pipeline", { skip: repositoryOnly }, async () => {
-  const templateSyncDoc = await readFile(join(DOCS_DIR, "template-sync.md"), "utf8");
-  assert.doesNotMatch(
-    templateSyncDoc,
-    /sync:template:check/,
-    "template-sync.md must not claim CI runs sync:template:check",
-  );
-  assert.match(templateSyncDoc, /sync:template/, "template-sync.md must document sync:template in CI");
-  assert.match(templateSyncDoc, /review:guardrails/, "template-sync.md must document review:guardrails in CI");
-
-  const checklist = await readFile(join(DOCS_DIR, "template-sync-checklist.md"), "utf8");
-  assert.match(
-    checklist,
-    /review:guardrails/,
-    "template-sync-checklist.md must document review:guardrails in template ci script",
-  );
-  assert.doesNotMatch(
-    checklist,
-    /npm run typecheck && npm test && npm run pack:check"/,
-    "template-sync-checklist.md must not omit review:guardrails from template ci script",
-  );
-
-  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
-  const developmentSection = readme.match(/## Development[\s\S]*?(?=\n## |$)/)?.[0];
-  assert.ok(developmentSection, "README must have Development section");
-  assert.match(
-    developmentSection,
-    /review:guardrails/,
-    "README Development section must mention review:guardrails",
-  );
 });

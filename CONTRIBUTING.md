@@ -27,18 +27,7 @@ Before opening a PR:
 
 ## Release
 
-Releases publish **`create-pi-extension`** to npm through Trusted Publishing. The root template source is not published. Do not add `NPM_TOKEN` to GitHub Secrets.
-
-Before bumping the version, run the local validation steps in `docs/publish-local-validation.md` (at minimum `npm ci`, `npm run ci`, plus the tarball check).
-
-```bash
-npm version patch
-git push
-```
-
-Merging or pushing a version bump runs CI only; it does not release or publish.
-After separate release authorization, manually dispatch `auto-release.yml` on
-`main` to create the tag/release and hand off to npm publication. Do not execute
-that release step as part of ordinary SDK maintenance verification.
-
-See `docs/release.md` for Trusted Publisher settings and the monorepo publish path.
+This package is intentionally private: `package.json` keeps `"private": true`,
+and the repository ships no publish workflow. Publishing needs a deliberate
+follow-up (remove `private`, add a Trusted Publishing workflow, register the
+name on npm), so ordinary maintenance never publishes.

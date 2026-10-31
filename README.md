@@ -1,15 +1,7 @@
 # pi-gpt-conv-decode
 
-[![Join dotfield.xyz on Discord](https://img.shields.io/badge/Join%20dotfield.xyz%20on%20Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/4945dXZVW5)
-
 [![CI](https://github.com/srcres258/pi-gpt-conv-decode/actions/workflows/ci.yml/badge.svg)](https://github.com/srcres258/pi-gpt-conv-decode/actions/workflows/ci.yml)
-[![Publish](https://github.com/srcres258/pi-gpt-conv-decode/actions/workflows/publish.yml/badge.svg)](https://github.com/srcres258/pi-gpt-conv-decode/actions/workflows/publish.yml)
-[![npm version](https://img.shields.io/npm/v/pi-gpt-conv-decode.svg)](https://www.npmjs.com/package/pi-gpt-conv-decode)
-[![npm downloads](https://img.shields.io/npm/dm/pi-gpt-conv-decode.svg)](https://www.npmjs.com/package/pi-gpt-conv-decode)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Pi package](https://img.shields.io/badge/pi-package-purple.svg)](https://pi.dev/packages)
-[![Trusted Publishing](https://img.shields.io/badge/npm-Trusted%20Publishing-blue.svg)](docs/release.md)
-<a href="https://buymeacoffee.com/ekawano114m"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="217" height="60"></a>
 
 > Read a public ChatGPT share link into Pi's context, optionally limited to the last turns.
 
@@ -33,41 +25,19 @@ window free for the task at hand.
 
 ## Install
 
-Install the published npm package with Pi:
+This package is not published to npm yet. Load it from a checkout:
+
+```bash
+git clone https://github.com/srcres258/pi-gpt-conv-decode
+cd pi-gpt-conv-decode
+npm install
+pi -e .
+```
+
+Install the published package with Pi once it is on npm:
 
 ```bash
 pi install npm:pi-gpt-conv-decode
-```
-
-Replace `pi-gpt-conv-decode` with the exact `name` from `package.json`.
-For a scoped npm package, keep the `npm:` prefix:
-
-```bash
-pi install npm:@your-scope/your-pi-package
-```
-
-Pin a specific version when you want reproducible installs:
-
-```bash
-pi install npm:pi-gpt-conv-decode@0.3.1
-```
-
-Install into the current project instead of your user Pi settings:
-
-```bash
-pi install npm:pi-gpt-conv-decode -l
-```
-
-Or install from GitHub:
-
-```bash
-pi install git:github.com/srcres258/pi-gpt-conv-decode
-```
-
-Try it without permanently installing:
-
-```bash
-pi -e npm:pi-gpt-conv-decode
 ```
 
 ## Quick start
@@ -153,63 +123,37 @@ npm run ci
 
 ## Development flow
 
-Use this default flow when building a new Pi extension OSS project from this template:
+This project uses the following flow:
 
 1. Create the Vault project notes under `4_Project/<ProjectName>/`.
 2. Add `CONTEXT.md`, `README.md`, `ROADMAP.md`, `Docs/`, `Issues/`, and `Progress/`.
 3. Write the PRD in `4_Project/<ProjectName>/Docs/`.
 4. Split approved tracer-bullet issues into `4_Project/<ProjectName>/Issues/`.
-5. Implement in the OSS repo.
+5. Implement in the repository.
 6. Run `npm run ci`, `npm test`, and `npm pack --dry-run`.
-7. Release with Trusted Publishing.
-8. Save release notes and follow-up decisions back to the Vault project.
+7. Save release notes and follow-up decisions back to the Vault project.
 
 Short version:
 
 ```txt
-Vault notes -> PRD -> Issues -> implement -> ci/check -> release -> save learnings
+Vault notes -> PRD -> Issues -> implement -> ci/check -> save learnings
 ```
 
 ## Release
 
-This package is set up for npm Trusted Publishing, so no `NPM_TOKEN` is required.
-
-```bash
-npm version patch
-git push
-```
-
-Code pushes/merges run CI only. After separate release authorization, manually
-dispatch `auto-release.yml` on `main`, or use an explicitly authorized version tag
-or published release. Ordinary maintenance verification must not publish.
-
-See [`docs/release.md`](docs/release.md) for setup details.
+This package is intentionally private for now: `package.json` keeps
+`"private": true`, and the repository has no publish or auto-release workflow.
+Publishing requires a deliberate follow-up: remove `private`, add a Trusted
+Publishing workflow, and register the package on npm.
 
 ## Docs
 
-`docs/` is optional supporting documentation, not a fixed six-file set. README stays the GitHub/npm entrypoint; add `docs/*.md` only when they help users or maintainers.
+- [`docs/examples.md`](docs/examples.md) — extension, skill, prompt and theme examples
+- [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) — pinned Pi SDK wave and migration notes
+- [`docs/verification/pi-sdk-smoke.json`](docs/verification/pi-sdk-smoke.json) — last real-host smoke result
 
-After creating a repository from this template:
-
-1. Follow [`docs/template-checklist.md`](docs/template-checklist.md) for setup.
-2. Run the **post-generation docs cleanup** in that checklist: delete or merge template bootstrap docs that no longer add project value.
-
-Useful docs to keep when they add value:
-
-- [`docs/examples.md`](docs/examples.md) — examples for extensions, skills, prompts, and themes
-- [`docs/release.md`](docs/release.md) — Trusted Publishing details (README Release summarizes the flow)
-- `docs/usage.md` — create when usage does not fit in README
-
-Optional maintainer guidance (not a public-user navigation target in mature repos):
-
-- [`docs/template-checklist.md`](docs/template-checklist.md)
-
-Template bootstrap docs to delete or merge after setup unless they still teach something project-specific:
-
-- `docs/github-template.md`
-- `docs/repository-settings.md`
-- `docs/template-sync.md` — monorepo maintainer notes for refreshing the bundled CLI template
-- `docs/typescript.md`
+`docs/` is not a fixed set. Add a document only when it helps users or
+maintainers, and keep `package.json` `files` in sync with what should ship.
 
 ## Security
 
@@ -219,7 +163,6 @@ For vulnerability reporting, see [`SECURITY.md`](SECURITY.md).
 
 ## Links
 
-- npm: https://www.npmjs.com/package/pi-gpt-conv-decode
 - GitHub: https://github.com/srcres258/pi-gpt-conv-decode
 - Issues: https://github.com/srcres258/pi-gpt-conv-decode/issues
 

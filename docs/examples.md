@@ -1,22 +1,28 @@
 # Examples
 
-This template ships examples for each Pi package resource type and several extension API patterns.
-
-These source files (`extensions/`, `skills/`, `prompts/`, `themes/`) are the **single source of truth**:
-the `sync:template` script copies them into the `create-pi-extension` CLI bundle before publish.
-To update what the CLI generates, edit these files and re-run `bun run sync:template`.
-Scaffold a new project to get a copy of the latest examples:
+Load the package locally and try any example with:
 
 ```bash
-bunx create-pi-extension my-pi-package
-cd my-pi-package
+pi -e .
 ```
-
-Then try the examples in your scaffolded project with `pi -e .`.
 
 For a full walkthrough, see the [README](../README.md).
 
-For maintainers, see [`docs/template-sync-checklist.md`](template-sync-checklist.md) for the sync procedure before publish.
+## ChatGPT share reader
+
+`extensions/chatgpt-share.ts` registers the `chatgpt_share` tool and the
+`/gpt-share` command. Both read a public ChatGPT share link and return only the
+visible user/assistant transcript.
+
+```txt
+/gpt-share https://chatgpt.com/share/<uuid> --last 2
+```
+
+The tool accepts `url`, `last_turns`, `max_chars` and `include_reasoning`.
+`last_turns` keeps one user message plus its assistant replies per turn, and
+`max_chars` caps the transcript so a long share cannot fill the context window.
+A `before_agent_start` handler adds one guideline when the prompt contains a
+share link; it does no network work on the input path.
 
 ## Extension
 
@@ -46,7 +52,7 @@ Then run:
 `skills/example-skill/SKILL.md` demonstrates a minimal Agent Skill. Its
 frontmatter uses the required `name` and `description` fields plus the optional
 `license` field, following the Agent Skills spec that Pi validates against
-(see `docs/skills.md`).
+(see the Pi skills documentation).
 
 Replace it with your real workflow instructions.
 
@@ -133,3 +139,5 @@ palette in place rather than trimming tokens. Remove `themes/` (and the
 | `lib/greeting.ts` | Greeting helpers used by `template_greet` |
 | `lib/format-table.ts` | Monospace table formatter for widgets and TUI examples |
 | `lib/config-contract.ts` | Schema-derived runtime config validation with valid/invalid contract tests |
+| `lib/chatgpt-share.ts` | Share URL parsing, turbo-stream decoding, transcript filtering and formatting |
+| `lib/chatgpt-share-fetch.ts` | Fetch the share data route and map HTTP failures to share errors |
