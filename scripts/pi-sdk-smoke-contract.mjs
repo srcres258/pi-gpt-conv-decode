@@ -12,6 +12,14 @@ export function parseJsonLines(output) {
   });
 }
 
+// RPC request ids are random per run. Normalize them so the committed report is
+// deterministic and a plain `npm run ci` does not dirty the working tree.
+const VOLATILE_ID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export function stabilizeReport(text) {
+  return text.replace(VOLATILE_ID_PATTERN, "<id>");
+}
+
 function assertion(id, expected, observed, passed) {
   return { id, expected, observed: JSON.stringify(observed), passed: passed === true };
 }

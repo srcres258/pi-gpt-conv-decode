@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import {
   behaviorAssertions, EXTENSION_LOAD_ERROR_PATTERN, parseJsonLines, SDK_NAMES,
-  UNHANDLED_ERROR_PATTERN, VERIFICATION_CONTRACT,
+  stabilizeReport, UNHANDLED_ERROR_PATTERN, VERIFICATION_CONTRACT,
 } from "./pi-sdk-smoke-contract.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -66,7 +66,7 @@ try {
     extension_load_errors: cases.filter((c) => c.hasLoadError || (c.name === "extension_load" && !c.passed)).length,
     cases: cases.map(({ hasUnhandledError, hasLoadError, ...item }) => item) };
   mkdirSync(dirname(reportPath), { recursive: true });
-  writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(reportPath, `${stabilizeReport(JSON.stringify(report, null, 2))}\n`);
   console.log(JSON.stringify({ verification_contract: VERIFICATION_CONTRACT, platform: process.platform,
     cases: cases.map((c) => ({ name: c.name, passed: c.passed, exit_code: c.exit_code })) }));
   if (cases.some((c) => !c.passed)) process.exitCode = 1;

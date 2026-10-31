@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { behaviorAssertions, parseJsonLines, VERIFICATION_CONTRACT } from "../scripts/pi-sdk-smoke-contract.mjs";
+import { behaviorAssertions, parseJsonLines, stabilizeReport, VERIFICATION_CONTRACT } from "../scripts/pi-sdk-smoke-contract.mjs";
 
 const status = { type: "extension_ui_request", method: "setStatus", statusKey: "template", statusText: "Pi template loaded" };
 const prompt = { type: "response", command: "prompt", success: true, data: { disposition: "handled" } };
@@ -54,4 +54,12 @@ test("native shell returns exact pinned version, not substring/exit alone", () =
   for (const value of ["", "11.1.0", "1.1.0 but error", "1.0.0"]) {
     assert.equal(behaviorAssertions("host_shell", observed([], value))[0].passed, false);
   }
+});
+
+test("report normalization makes volatile RPC ids deterministic", () => {
+  const first = '{"type":"extension_ui_request","id":"c257fc66-c574-464a-8317-81748dda20ef","method":"setStatus"}';
+  const second = '{"type":"extension_ui_request","id":"037C36AB-1B14-48B4-8458-C480BA31637D","method":"setStatus"}';
+  assert.equal(stabilizeReport(first), stabilizeReport(second));
+  assert.match(stabilizeReport(first), /"id":"<id>"/);
+  assert.equal(stabilizeReport("no volatile ids here"), "no volatile ids here");
 });

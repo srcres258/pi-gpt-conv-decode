@@ -57,6 +57,9 @@ is outside this compatibility contract. Contract regression tests also require
 the reload case's second-process response fields and reject deliberately missing
 or malformed responses.
 
+The report normalizes volatile RPC ids to `<id>` before writing, so rerunning
+the harness on the same platform reproduces the same file.
+
 The Nix dev shell pins the same host version through the `pi` flake input (see
 [README](../README.md#nix-dev-shell)). Keep that input and the `devDependencies`
 pins in sync when upgrading the baseline.
