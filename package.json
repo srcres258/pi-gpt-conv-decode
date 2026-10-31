@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/greeting.test.mjs tests/format-table.test.mjs tests/config-contract.test.mjs tests/error-contract.test.mjs tests/smoke.test.mjs tests/review-guardrails.test.mjs tests/extension-entrypoints.test.mjs tests/pi-sdk-smoke-contract.test.mjs tests/release-trigger-contract.test.mjs",
+    "test": "node --test tests/greeting.test.mjs tests/format-table.test.mjs tests/config-contract.test.mjs tests/error-contract.test.mjs tests/smoke.test.mjs tests/review-guardrails.test.mjs tests/extension-entrypoints.test.mjs tests/pi-sdk-smoke-contract.test.mjs tests/release-trigger-contract.test.mjs tests/chatgpt-share.test.mjs",
     "ci": "npm run typecheck && npm test && npm run smoke:pi && npm run review:guardrails && npm run pack:check",
     "review:guardrails": "node scripts/check-review-guardrails.mjs",
     "smoke:pi": "node scripts/pi-sdk-smoke.mjs",
@@ -46,7 +46,8 @@
       "./extensions/index.ts",
       "./extensions/tui-dashboard.ts",
       "./extensions/skill-bridge/index.ts",
-      "./extensions/package-layout/index.ts"
+      "./extensions/package-layout/index.ts",
+      "./extensions/chatgpt-share.ts"
     ],
     "skills": [
       "./skills"
@@ -76,5 +77,8 @@
     "@types/node": "^26.6.4",
     "typebox": "latest",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "turbo-stream": "^2.4.1"
   }
 }

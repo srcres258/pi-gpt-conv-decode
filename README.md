@@ -11,17 +11,25 @@
 [![Trusted Publishing](https://img.shields.io/badge/npm-Trusted%20Publishing-blue.svg)](docs/release.md)
 <a href="https://buymeacoffee.com/ekawano114m"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="217" height="60"></a>
 
-> One-line pitch for this TypeScript-first Pi package.
+> Read a public ChatGPT share link into Pi's context, optionally limited to the last turns.
 
 ## What this is
 
-Briefly explain what this TypeScript-first package adds to Pi and who should use it.
+`pi-gpt-conv-decode` adds a `chatgpt_share` tool and a `/gpt-share` command to Pi.
+Both fetch a public `https://chatgpt.com/share/<uuid>` link, keep only the visible
+user/assistant messages, and return a Markdown transcript the agent can reason
+about.
+
+Long conversations can be trimmed to the last N turns, which keeps the context
+window free for the task at hand.
 
 ## Features
 
-- Feature 1
-- Feature 2
-- Feature 3
+- Fetch public ChatGPT shares without an account or API key
+- Filter SSR noise: hidden system prompts, merged message fragments, redacted tool output and reasoning traces
+- Select the last N turns, or cap the transcript with a character budget
+- `/gpt-share <url> [--last N]` loads a transcript into context without a model round-trip
+- Five-minute in-memory cache, so asking about a different slice does not refetch
 
 ## Install
 
@@ -70,11 +78,32 @@ Try this package locally:
 pi -e .
 ```
 
-Then run:
+Then either paste a share link and let the agent call the tool, or load the
+transcript explicitly:
 
 ```txt
-/your-command
+/gpt-share https://chatgpt.com/share/6ae56d3d-ed8c-83e9-9688-427423100381
+/gpt-share https://chatgpt.com/share/<uuid> --last 2
 ```
+
+Tool parameters mirror the command:
+
+| Parameter | Meaning |
+|---|---|
+| `url` | Public ChatGPT share URL |
+| `last_turns` | Keep only the last N turns (one user message plus its replies) |
+| `max_chars` | Transcript budget, default 120000 |
+| `include_reasoning` | Include thoughts and reasoning recaps, default false |
+
+### Notes and limits
+
+- Only public `chatgpt.com/share/<uuid>` links are supported. Private links and
+  `share/e/...` URLs are not.
+- The reader uses the share page's React Router data route (`<share-id>.data`),
+  which is not a documented API. A format change is reported as
+  `format-changed` instead of returning an empty conversation.
+- A fetched share becomes part of the session transcript and is sent to the
+  model. Only load shares you are comfortable exposing to your provider.
 
 ## Package contents
 

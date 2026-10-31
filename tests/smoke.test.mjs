@@ -61,6 +61,7 @@ const EXPECTED_EXTENSION_ENTRIES = [
   "./extensions/tui-dashboard.ts",
   "./extensions/skill-bridge/index.ts",
   "./extensions/package-layout/index.ts",
+  "./extensions/chatgpt-share.ts",
 ];
 const REPOSITORY_ONLY_PACKAGE_PATHS = [
   "tests/",

@@ -1,0 +1,342 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { encode } from "turbo-stream";
+
+const {
+  DEFAULT_MAX_CHARS,
+  ShareError,
+  decodeSharePayload,
+  extractConversation,
+  groupTurns,
+  normalizeMessages,
+  parseShareUrl,
+  renderTranscript,
+  simplifyMarkup,
+} = await import("../lib/chatgpt-share.ts");
+const { fetchShareData, shareDataUrl } = await import(
+  "../lib/chatgpt-share-fetch.ts"
+);
+
+const SHARE_ID = "6ae56d3d-ed8c-83e9-9688-427423100381";
+const SHARE_URL = `https://chatgpt.com/share/${SHARE_ID}`;
+
+const conversationPayload = {
+  title: "Test share",
+  model: { slug: "gpt-test" },
+  linear_conversation: [
+    { id: "root", message: null },
+    {
+      id: "system",
+      message: {
+        author: { role: "system" },
+        content: { content_type: "text", parts: ["hidden system prompt"] },
+        metadata: { is_visually_hidden_from_conversation: true },
+      },
+    },
+    {
+      id: "user-1",
+      message: {
+        author: { role: "user" },
+        content: { content_type: "text", parts: ["first question"] },
+        metadata: {},
+        create_time: 1,
+      },
+    },
+    {
+      id: "fragment-1",
+      message: {
+        author: { role: "assistant" },
+        content: { content_type: "text", parts: ["fragment that was merged"] },
+        metadata: { is_message_fragment: true },
+      },
+    },
+    {
+      id: "assistant-1",
+      message: {
+        author: { role: "assistant" },
+        content: {
+          content_type: "text",
+          parts: ["first answer with <Link url=\"https://example.test\" title=\"docs\"/> and <Cite ref=\"turn1\"/>"],
+        },
+        metadata: { is_merged_message: true },
+        create_time: 2,
+      },
+    },
+    {
+      id: "tool-1",
+      message: {
+        author: { role: "tool" },
+        content: { content_type: "text", parts: ["The output of this plugin was redacted."] },
+      },
+    },
+    {
+      id: "user-2",
+      message: {
+        author: { role: "user" },
+        content: { content_type: "text", parts: ["second question"] },
+      },
+    },
+    {
+      id: "thoughts-1",
+      message: {
+        author: { role: "assistant" },
+        content: { content_type: "thoughts", parts: ["internal reasoning"] },
+      },
+    },
+    {
+      id: "assistant-2",
+      message: {
+        author: { role: "assistant" },
+        content: {
+          content_type: "text",
+          parts: ["second answer", { content_type: "image_asset_pointer" }],
+        },
+      },
+    },
+  ],
+};
+
+async function encodeSharePayload(conversation) {
+  const payload = {
+    "routes/share.$shareId.($action)": {
+      data: {
+        sharedConversationId: SHARE_ID,
+        serverResponse: { type: "data", data: conversation },
+      },
+    },
+  };
+  const stream = encode(payload);
+  let text = "";
+  for await (const chunk of stream) {
+    text += new TextDecoder().decode(chunk);
+  }
+  // Real responses append unrelated error chunks after the loader data.
+  return `${text}E1317:[["SanitizedError",0,-7],"Error","Unexpected Server Error"]\n`;
+}
+
+async function loadConversation(conversation = conversationPayload) {
+  const raw = await encodeSharePayload(conversation);
+  return extractConversation(await decodeSharePayload(raw), {
+    shareId: SHARE_ID,
+    url: SHARE_URL,
+  });
+}
+
+test("parseShareUrl accepts canonical share URLs and normalizes them", () => {
+  assert.deepEqual(parseShareUrl(SHARE_URL), { shareId: SHARE_ID, url: SHARE_URL });
+  assert.deepEqual(parseShareUrl(`${SHARE_URL}/`), { shareId: SHARE_ID, url: SHARE_URL });
+  assert.deepEqual(parseShareUrl(`${SHARE_URL}?model=gpt-6`), {
+    shareId: SHARE_ID,
+    url: SHARE_URL,
+  });
+  assert.deepEqual(parseShareUrl(`https://chat.openai.com/share/${SHARE_ID.toUpperCase()}`), {
+    shareId: SHARE_ID,
+    url: SHARE_URL,
+  });
+});
+
+test("parseShareUrl rejects other hosts, schemes and paths", () => {
+  for (const url of [
+    "http://chatgpt.com/share/" + SHARE_ID,
+    "https://evil.test/share/" + SHARE_ID,
+    "https://chatgpt.com/c/" + SHARE_ID,
+    "https://chatgpt.com/share/not-a-uuid",
+    "not a url",
+  ]) {
+    assert.throws(
+      () => parseShareUrl(url),
+      (error) => error instanceof ShareError && error.code === "invalid-url",
+      url,
+    );
+  }
+});
+
+test("decode + extract keeps only visible transcript messages", async () => {
+  const conversation = await loadConversation();
+  assert.equal(conversation.title, "Test share");
+  assert.equal(conversation.model, "gpt-test");
+  assert.deepEqual(
+    conversation.messages.map((message) => `${message.role}:${message.id}`),
+    ["user:user-1", "assistant:assistant-1", "user:user-2", "assistant:assistant-2"],
+  );
+  assert.equal(conversation.messages[1].text, "first answer with [docs](https://example.test) and ");
+  assert.equal(conversation.messages[3].text, "second answer[image]");
+});
+
+test("reasoning is excluded by default and included on request", async () => {
+  const raw = await encodeSharePayload(conversationPayload);
+  const payload = await decodeSharePayload(raw);
+  const ref = { shareId: SHARE_ID, url: SHARE_URL };
+  const defaultConversation = extractConversation(payload, ref);
+  assert.equal(
+    defaultConversation.messages.some((message) => message.text.includes("internal reasoning")),
+    false,
+  );
+
+  const route = payload["routes/share.$shareId.($action)"].data;
+  const nodes = route.serverResponse.data.linear_conversation;
+  const withReasoning = normalizeMessages(nodes, { includeReasoning: true });
+  assert.equal(
+    withReasoning.some((message) => message.text === "internal reasoning"),
+    true,
+  );
+});
+
+test("simplifyMarkup leaves fenced code blocks untouched", () => {
+  const input = [
+    "before <Link url=\"https://example.test\" title=\"docs\"/> after",
+    "```html",
+    "<Link url=\"https://inside.test\" title=\"code\"/>",
+    "```",
+  ].join("\n");
+  const output = simplifyMarkup(input);
+  assert.match(output, /before \[docs\]\(https:\/\/example\.test\) after/);
+  assert.match(output, /<Link url="https:\/\/inside\.test" title="code"\/>/);
+});
+
+test("groupTurns starts a new turn on each user message", async () => {
+  const conversation = await loadConversation();
+  const turns = groupTurns(conversation.messages);
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].index, 1);
+  assert.deepEqual(turns[0].user.map((message) => message.id), ["user-1"]);
+  assert.deepEqual(turns[0].assistant.map((message) => message.id), ["assistant-1"]);
+  assert.equal(turns[1].index, 2);
+});
+
+test("renderTranscript includes all turns and turn indexes", async () => {
+  const conversation = await loadConversation();
+  const rendered = renderTranscript(conversation);
+  assert.equal(rendered.totalTurns, 2);
+  assert.equal(rendered.shownTurns, 2);
+  assert.equal(rendered.truncated, false);
+  assert.match(rendered.text, /^# ChatGPT share: Test share/m);
+  assert.match(rendered.text, /## Turn 1 · user/);
+  assert.match(rendered.text, /## Turn 2 · assistant/);
+  assert.ok(rendered.chars > 0);
+});
+
+test("lastTurns selects the tail without reporting truncation", async () => {
+  const conversation = await loadConversation();
+  const rendered = renderTranscript(conversation, { lastTurns: 1 });
+  assert.equal(rendered.totalTurns, 2);
+  assert.equal(rendered.shownTurns, 1);
+  assert.equal(rendered.truncated, false);
+  assert.match(rendered.text, /showing last 1/);
+  assert.doesNotMatch(rendered.text, /## Turn 1 · user/);
+  assert.match(rendered.text, /## Turn 2 · user/);
+});
+
+test("maxChars drops turns and reports truncation", async () => {
+  const longTurn = (id) => ({
+    id: `user-${id}`,
+    message: {
+      author: { role: "user" },
+      content: { content_type: "text", parts: [`question ${id} ` + "x".repeat(900)] },
+    },
+  });
+  const longAnswer = (id) => ({
+    id: `assistant-${id}`,
+    message: {
+      author: { role: "assistant" },
+      content: { content_type: "text", parts: [`answer ${id} ` + "y".repeat(900)] },
+    },
+  });
+  const conversation = await loadConversation({
+    title: "Long",
+    model: { slug: "gpt-test" },
+    linear_conversation: [
+      longTurn(1),
+      longAnswer(1),
+      longTurn(2),
+      longAnswer(2),
+      longTurn(3),
+      longAnswer(3),
+    ],
+  });
+
+  const rendered = renderTranscript(conversation, { maxChars: 1000 });
+  assert.equal(rendered.truncated, true);
+  assert.equal(rendered.totalTurns, 3);
+  assert.ok(rendered.shownTurns < rendered.totalTurns);
+  assert.ok(rendered.chars <= 1000);
+  assert.match(rendered.text, /truncated/);
+});
+
+test("default budget is 120k characters", () => {
+  assert.equal(DEFAULT_MAX_CHARS, 120_000);
+});
+
+test("extractConversation fails loudly on payload shape changes", () => {
+  const ref = { shareId: SHARE_ID, url: SHARE_URL };
+  for (const payload of [
+    {},
+    { "routes/share.$shareId.($action)": { data: {} } },
+    { "routes/share.$shareId.($action)": { data: { serverResponse: { type: "data", data: {} } } } },
+    { "routes/share.$shareId.($action)": { data: { serverResponse: { type: "error", data: {} } } } },
+  ]) {
+    assert.throws(
+      () => extractConversation(payload, ref),
+      (error) => error instanceof ShareError && error.code === "format-changed",
+    );
+  }
+});
+
+test("empty conversations are rejected instead of rendering a bare header", async () => {
+  const conversation = await loadConversation({
+    title: "Empty",
+    linear_conversation: [],
+  });
+  assert.throws(
+    () => renderTranscript(conversation),
+    (error) => error instanceof ShareError && error.code === "empty",
+  );
+});
+
+test("shareDataUrl targets the React Router data route", () => {
+  assert.equal(shareDataUrl(SHARE_ID), `${SHARE_URL}.data`);
+});
+
+test("fetchShareData maps HTTP failures to distinct share errors", async () => {
+  const cases = [
+    [404, "not-found"],
+    [403, "blocked"],
+    [429, "rate-limited"],
+    [500, "network"],
+  ];
+  for (const [status, code] of cases) {
+    await assert.rejects(
+      () => fetchShareData(SHARE_ID, {
+        fetchImpl: async () => new Response("nope", { status }),
+      }),
+      (error) => error instanceof ShareError && error.code === code,
+      `status ${status}`,
+    );
+  }
+});
+
+test("fetchShareData rejects HTML error pages and returns valid payloads", async () => {
+  await assert.rejects(
+    () => fetchShareData(SHARE_ID, {
+      fetchImpl: async () => new Response("<html>blocked</html>", { status: 200 }),
+    }),
+    (error) => error instanceof ShareError && error.code === "format-changed",
+  );
+
+  const raw = await encodeSharePayload(conversationPayload);
+  const body = await fetchShareData(SHARE_ID, {
+    fetchImpl: async () => new Response(raw, { status: 200 }),
+  });
+  assert.equal(body, raw);
+});
+
+test("fetchShareData reports transport failures as network errors", async () => {
+  await assert.rejects(
+    () => fetchShareData(SHARE_ID, {
+      fetchImpl: async () => {
+        throw new Error("socket closed");
+      },
+    }),
+    (error) => error instanceof ShareError && error.code === "network",
+  );
+});
