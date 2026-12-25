@@ -64,28 +64,10 @@
 
       # Pi loads a package as a plain directory. Ship only the ChatGPT share
       # extension and its runtime files: template demos, the repository README
-      # and npm-only metadata are not part of the end-user package. Pi supplies
-      # the peer dependencies itself.
-      #
-      # importNpmLock ships its own npmConfigHook that understands the rewritten
-      # lockfile. buildNpmPackage expects a real npm cache instead, so build the
-      # node_modules tree with buildNodeModules and assemble the package by hand.
+      # and npm-only metadata are not part of the end-user package. There are
+      # no runtime npm dependencies, and Pi supplies the peer dependencies.
       mkPiExtension =
         pkgs:
-        let
-          nodeModules = pkgs.importNpmLock.buildNodeModules {
-            npmRoot = ./.;
-            nodejs = pkgs.nodejs_24;
-            derivationArgs = {
-              npmInstallFlags = [
-                "--omit=dev"
-                "--omit=peer"
-                "--ignore-scripts"
-              ];
-              npmRebuildFlags = [ "--ignore-scripts" ];
-            };
-          };
-        in
         pkgs.stdenvNoCC.mkDerivation {
           pname = "pi-gpt-conv-decode";
           version = (pkgs.lib.importJSON ./package.json).version;
@@ -99,12 +81,6 @@
             cp -a LICENSE $out/
             cp -a extensions/chatgpt-share.ts $out/extensions/
             cp -a lib/chatgpt-share.ts lib/chatgpt-share-fetch.ts $out/lib/
-            cp -a ${nodeModules}/node_modules $out/node_modules
-            # cp -a preserves the read-only store permissions; make the
-            # directory writable just long enough to drop npm's metadata.
-            chmod u+w $out/node_modules
-            rm -f $out/node_modules/.package-lock.json
-            chmod u-w $out/node_modules
 
             jq '
               del(.scripts, .devDependencies, .files, .overrides, .keywords, .private)

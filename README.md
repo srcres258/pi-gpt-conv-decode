@@ -90,10 +90,11 @@ Tool parameters mirror the command:
 
 `packages.default` builds the extension as a read-only package directory that
 Pi can load. It is pruned to the `chatgpt-share` extension: `package.json`,
-`extensions/chatgpt-share.ts`, the two `lib/` modules it imports, and only the
-runtime dependencies in `node_modules`. Template demo extensions are not
-shipped, and peer dependencies are supplied by the Pi host. The package keeps
-`LICENSE` and omits the repository README and npm-only metadata.
+`extensions/chatgpt-share.ts`, and the two `lib/` modules it imports. There are
+no runtime npm dependencies, so no `node_modules` is shipped. Template demo
+extensions are not shipped, and peer dependencies are supplied by the Pi host.
+The package keeps `LICENSE` and omits the repository README and npm-only
+metadata.
 
 ```bash
 nix build .#default

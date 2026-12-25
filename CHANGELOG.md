@@ -31,6 +31,7 @@ This project follows semantic versioning.
 - Keep the package private: remove the template publish and auto-release workflows, delete bootstrap docs, and ship only user-facing docs through an explicit `files` whitelist.
 - Read share conversations from the anonymous share JSON API (`/backend-anon/share/<id>`) after ChatGPT retired the `.data` payload.
 - Handle paired `<Link>` tags and newer GenUI wrappers (`card`, `title`, `spacer`, `checkbox`, `button`) in share markup.
+- Drop the `turbo-stream` dependency and stop shipping `node_modules` in the Nix package.
 
 ## [0.3.3] - 2026-10-19
 

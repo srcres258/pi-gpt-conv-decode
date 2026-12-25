@@ -80,8 +80,5 @@
     "@types/node": "^26.6.4",
     "typebox": "^1.4.3",
     "typescript": "^7.0.2"
-  },
-  "dependencies": {
-    "turbo-stream": "^2.4.1"
   }
 }

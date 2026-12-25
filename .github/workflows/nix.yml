@@ -71,8 +71,7 @@ jobs:
           test -f "$package/extensions/chatgpt-share.ts"
           test -f "$package/lib/chatgpt-share.ts"
           test -f "$package/lib/chatgpt-share-fetch.ts"
-          test -d "$package/node_modules/turbo-stream"
-          test ! -e "$package/node_modules/.package-lock.json"
+          test ! -e "$package/node_modules"
           test ! -e "$package/README.md"
           test ! -e "$package/extensions/hello.ts"
           test ! -e "$package/skills"
@@ -81,7 +80,7 @@ jobs:
           jq -e '.pi.extensions == ["./extensions/chatgpt-share.ts"]' "$package/package.json" >/dev/null
           jq -e '(.pi.skills == null) and (.pi.prompts == null) and (.pi.themes == null)' "$package/package.json" >/dev/null
           jq -e '(.devDependencies == null) and (.scripts == null) and (.files == null) and (.overrides == null)' "$package/package.json" >/dev/null
-          jq -e '(.keywords == null) and (.private == null)' "$package/package.json" >/dev/null
+          jq -e '(.keywords == null) and (.private == null) and (.dependencies == null)' "$package/package.json" >/dev/null
 
       - name: Load the package in Pi
         shell: bash
