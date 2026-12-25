@@ -139,5 +139,5 @@ palette in place rather than trimming tokens. Remove `themes/` (and the
 | `lib/greeting.ts` | Greeting helpers used by `template_greet` |
 | `lib/format-table.ts` | Monospace table formatter for widgets and TUI examples |
 | `lib/config-contract.ts` | Schema-derived runtime config validation with valid/invalid contract tests |
-| `lib/chatgpt-share.ts` | Share URL parsing, turbo-stream decoding, transcript filtering and formatting |
-| `lib/chatgpt-share-fetch.ts` | Fetch the share data route and map HTTP failures to share errors |
+| `lib/chatgpt-share.ts` | Share URL parsing, share JSON parsing, transcript filtering and formatting |
+| `lib/chatgpt-share-fetch.ts` | Fetch the share JSON API and map HTTP failures to share errors |

@@ -6,7 +6,7 @@ import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import {
   ShareError,
-  decodeSharePayload,
+  parseSharePayload,
   extractConversation,
   parseShareUrl,
   renderTranscript,
@@ -153,7 +153,7 @@ export default function (pi: ExtensionAPI) {
     onProgress?.("Fetching ChatGPT share…");
     const raw = await fetchShareData(ref.shareId, { signal });
     onProgress?.("Decoding conversation…");
-    const payload = await decodeSharePayload(raw);
+    const payload = parseSharePayload(raw);
     const conversation = extractConversation(payload, ref);
     cache.set(ref.shareId, { at: Date.now(), conversation });
     return { conversation, cached: false };

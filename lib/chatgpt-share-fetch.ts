@@ -12,29 +12,70 @@ export interface FetchShareOptions {
 }
 
 export function shareDataUrl(shareId: string): string {
-  return `${SHARE_ORIGIN}/share/${shareId}.data`;
+  return `${SHARE_ORIGIN}/backend-anon/share/${shareId}`;
 }
 
-function statusError(status: number): ShareError {
-  if (status === 404) {
+interface ErrorDetail {
+  message?: string;
+  code?: string;
+}
+
+async function readErrorDetail(response: Response): Promise<ErrorDetail> {
+  try {
+    const parsed: unknown = JSON.parse(await response.text());
+    if (!parsed || typeof parsed !== "object") {
+      return {};
+    }
+    const detail = (parsed as { detail?: unknown }).detail;
+    if (typeof detail === "string") {
+      return { message: detail };
+    }
+    if (detail && typeof detail === "object") {
+      const record = detail as { message?: unknown; code?: unknown };
+      return {
+        message: typeof record.message === "string" ? record.message : undefined,
+        code: typeof record.code === "string" ? record.code : undefined,
+      };
+    }
+  } catch {
+    // Non-JSON error pages (for example Cloudflare HTML) fall through.
+  }
+  return {};
+}
+
+async function statusError(response: Response): Promise<ShareError> {
+  const detail = await readErrorDetail(response);
+  const detailText = detail.message ?? detail.code;
+  if (response.status === 404) {
     return new ShareError(
       "not-found",
-      "This share link is unavailable: it was deleted, revoked, or never public",
+      detailText
+        ? `This share link is unavailable: ${detailText}`
+        : "This share link is unavailable: it was deleted, revoked, or never public",
     );
   }
-  if (status === 403) {
+  if (response.status === 403) {
     return new ShareError(
       "blocked",
-      "chatgpt.com refused the request: the share may be private, or bot protection blocked it",
+      `chatgpt.com refused the request: the share may be private, or bot protection blocked it${
+        detailText ? ` (${detailText})` : ""
+      }`,
     );
   }
-  if (status === 429) {
+  if (response.status === 429) {
     return new ShareError(
       "rate-limited",
-      "chatgpt.com rate-limited the request; try again later",
+      `chatgpt.com rate-limited the request; try again later${
+        detailText ? ` (${detailText})` : ""
+      }`,
     );
   }
-  return new ShareError("network", `chatgpt.com returned HTTP ${status}`);
+  return new ShareError(
+    "network",
+    `chatgpt.com returned HTTP ${response.status}${
+      detailText ? ` (${detailText})` : ""
+    }`,
+  );
 }
 
 function errorMessage(error: unknown): string {
@@ -42,10 +83,10 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Fetches the React Router data payload for a public share.
+ * Fetches the JSON payload for a public share.
  *
- * The page itself is SSR HTML; `<share-id>.data` returns the same loader data
- * in a turbo-stream document without requiring authentication.
+ * The share page's `.data` route now only carries an empty shell; the
+ * conversation is served by the anonymous share API as plain JSON.
  */
 export async function fetchShareData(
   shareId: string,
@@ -63,7 +104,7 @@ export async function fetchShareData(
     response = await fetchImpl(shareDataUrl(shareId), {
       signal,
       headers: {
-        accept: "text/x-script,text/html;q=0.9,*/*;q=0.8",
+        accept: "application/json, text/plain;q=0.9, */*;q=0.8",
         "accept-language": "en-US,en;q=0.9",
       },
     });
@@ -84,11 +125,11 @@ export async function fetchShareData(
   }
 
   if (!response.ok) {
-    throw statusError(response.status);
+    throw await statusError(response);
   }
 
   const body = await response.text();
-  if (!body.trimStart().startsWith("[")) {
+  if (!body.trimStart().startsWith("{")) {
     throw new ShareError(
       "format-changed",
       "chatgpt.com returned an unexpected payload for this share link",

@@ -29,6 +29,8 @@ This project follows semantic versioning.
 
 - Verify against the Pi SDK 1.4.0 wave, widen public peer ranges to `>=1.4.0 <2.0.0`, and pin the `typebox` dev dependency to a range instead of `latest`.
 - Keep the package private: remove the template publish and auto-release workflows, delete bootstrap docs, and ship only user-facing docs through an explicit `files` whitelist.
+- Read share conversations from the anonymous share JSON API (`/backend-anon/share/<id>`) after ChatGPT retired the `.data` payload.
+- Handle paired `<Link>` tags and newer GenUI wrappers (`card`, `title`, `spacer`, `checkbox`, `button`) in share markup.
 
 ## [0.3.3] - 2026-10-19
 

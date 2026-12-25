@@ -1,5 +1,3 @@
-import { decode } from "turbo-stream";
-
 export type ShareErrorCode =
   | "invalid-url"
   | "not-found"
@@ -127,33 +125,24 @@ export function parseShareUrl(raw: string): ShareRef {
 }
 
 /**
- * Decodes the `.data` payload served for a share page.
- *
- * The body is a turbo-stream v2 document: the first line is the loader data,
- * later lines are error chunks for unrelated deferred values. Feeding the
- * whole body to the decoder fails on those chunks, so only line one is used.
+ * Parses the JSON payload served by the share API. The conversation object is
+ * returned at the top level.
  */
-export async function decodeSharePayload(raw: string): Promise<unknown> {
-  const firstLine = raw.split("\n", 1)[0]?.trim() ?? "";
-  if (!firstLine.startsWith("[")) {
+export function parseSharePayload(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{")) {
     throw new ShareError(
       "format-changed",
-      "chatgpt.com returned an unexpected share payload (not a turbo-stream document)",
+      "chatgpt.com returned an unexpected share payload (not a JSON object)",
     );
   }
 
   try {
-    const result = await decode(
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode(firstLine));
-          controller.close();
-        },
-      }),
-    );
-    // Deferred values may reject; the conversation itself does not need them.
-    result.done.catch(() => undefined);
-    return result.value;
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!asRecord(parsed)) {
+      throw new Error("payload is not an object");
+    }
+    return parsed;
   } catch (error) {
     throw new ShareError(
       "format-changed",
@@ -197,14 +186,15 @@ function partsToText(
   return chunks.join("").trim();
 }
 
-const LINK_TAG = /<Link\b([^>]*)\/>/g;
-const CITE_TAG = /<Cite\b[^>]*\/>/g;
+const LINK_SELF_CLOSING_TAG = /<Link\b([^>]*)\/>/gi;
+const LINK_PAIRED_TAG = /<Link\b([^>]*)>([\s\S]*?)<\/Link>/gi;
+const CITE_TAG = /<Cite\b[^>]*\/>/gi;
 // ChatGPT renders some rich answers with GenUI tags. Wrapper tags carry layout
 // attributes rather than content, so drop them and keep their text.
 const GENUI_TAG =
-  /<\/?(?:box|row|col|text|icon|divider|grid-item|grid|caption|slider)\b[^>]*>/gi;
-const GENUI_OPEN_TAG = /<(?:box|row|col|text|grid-item|grid)\b[^>]*>/gi;
-const GENUI_CLOSE_TAG = /<\/(?:box|row|col|text|grid-item|grid)\s*>/gi;
+  /<\/?(?:box|row|col|text|icon|divider|grid-item|grid|caption|slider|card|title|spacer)\b[^>]*>/gi;
+const GENUI_OPEN_TAG = /<(?:box|row|col|text|grid-item|grid|card|title)\b[^>]*>/gi;
+const GENUI_CLOSE_TAG = /<\/(?:box|row|col|text|grid-item|grid|card|title)\s*>/gi;
 const GENUI_INDENT = 2;
 
 // Rich components: chart data, diagrams, and runtime-only widgets.
@@ -213,6 +203,13 @@ const SVG_BLOCK = /<svg\b[\s\S]*?<\/svg>/gi;
 const LEARNING_VIZ_BLOCK = /<LearningViz\b[^>]*>([\s\S]*?)<\/LearningViz>/gi;
 const MATH_TAG = /<math\b([^>]*)\/>/gi;
 const GENERIC_COMPONENT = /<([A-Z][A-Za-z0-9]*)\b[\s\S]*?\/>/g;
+// Interactive blocks may carry `=>` inside attributes, so match whole pairs
+// instead of stopping at the first `>`.
+const CHECKBOX_BLOCK = /<checkbox\b[\s\S]*?<\/checkbox>/gi;
+const CHECKBOX_SELF_CLOSING = /<checkbox\b[\s\S]*?\/>/gi;
+const BUTTON_BLOCK = /<button\b[\s\S]*?<\/button>/gi;
+const BUTTON_SELF_CLOSING = /<button\b[\s\S]*?\/>/gi;
+const UI_COMPONENT = /<(?:SuggestAutomation|MemoryCite)\b[\s\S]*?\/>/gi;
 
 // DIL/Svelte runtime directives and simple interpolations.
 const DIL_DIRECTIVE = /^\s*\{(?:@|#|\/|:)/;
@@ -222,18 +219,27 @@ const DIL_INTERPOLATION = /^\s*\{\w[\w.]*\}\s*$/;
 const TEMPLATE_LITERAL_BLOCK = /\{`([\s\S]*?)`\}/g;
 const TAG_ATTRIBUTE = /([A-Za-z_][\w-]*)="([^"]*)"/g;
 
-function renderLinkTag(attributes: string): string {
-  let url: string | undefined;
-  let title: string | undefined;
-
+function attributeValue(attributes: string, name: string): string | undefined {
   for (const attribute of attributes.matchAll(TAG_ATTRIBUTE)) {
-    if (attribute[1] === "url") {
-      url = attribute[2];
-    } else if (attribute[1] === "title") {
-      title = attribute[2];
+    if (attribute[1] === name) {
+      return attribute[2];
     }
   }
+  return undefined;
+}
 
+function renderLinkTag(attributes: string): string {
+  const url = attributeValue(attributes, "url");
+  const title = attributeValue(attributes, "title");
+  if (url && title) {
+    return `[${title}](${url})`;
+  }
+  return url ?? title ?? "";
+}
+
+function renderPairedLinkTag(attributes: string, inner: string): string {
+  const url = attributeValue(attributes, "url");
+  const title = inner.trim() || attributeValue(attributes, "title");
   if (url && title) {
     return `[${title}](${url})`;
   }
@@ -276,7 +282,12 @@ function simplifyProse(chunk: string): string {
     .replace(LEARNING_VIZ_BLOCK, (_match, inner: string) => {
       const latex = inner.trim();
       return latex ? `$${latex}$` : "";
-    });
+    })
+    .replace(CHECKBOX_BLOCK, "")
+    .replace(CHECKBOX_SELF_CLOSING, "")
+    .replace(BUTTON_BLOCK, "")
+    .replace(BUTTON_SELF_CLOSING, "")
+    .replace(UI_COMPONENT, "");
 
   let depth = 0;
   const lines = prepared.split("\n").map((line) => {
@@ -285,7 +296,12 @@ function simplifyProse(chunk: string): string {
     const wrapperIndent = depth * GENUI_INDENT;
 
     let content = line
-      .replace(LINK_TAG, (_match, attributes: string) => renderLinkTag(attributes))
+      .replace(LINK_PAIRED_TAG, (_match, attributes: string, inner: string) =>
+        renderPairedLinkTag(attributes, inner),
+      )
+      .replace(LINK_SELF_CLOSING_TAG, (_match, attributes: string) =>
+        renderLinkTag(attributes),
+      )
       .replace(CITE_TAG, "")
       .replace(MATH_TAG, (_match, attributes: string) => renderMathTag(attributes))
       .replace(GENUI_TAG, "")
@@ -415,39 +431,36 @@ export function extractConversation(
   payload: unknown,
   ref: ShareRef,
 ): ShareConversation {
-  const route = asRecord(asRecord(payload)?.["routes/share.$shareId.($action)"]);
-  const routeData = asRecord(route?.data);
-  const serverResponse = asRecord(routeData?.serverResponse);
-
-  if (!serverResponse) {
+  const conversation = asRecord(payload);
+  if (!conversation) {
     throw new ShareError(
       "format-changed",
-      "The share payload no longer contains serverResponse data",
+      "The share payload is not a JSON object",
     );
   }
 
-  const responseType = asString(serverResponse.type);
-  if (responseType && responseType !== "data") {
-    throw new ShareError(
-      "format-changed",
-      `Unexpected share response type: ${responseType}`,
-    );
+  if (conversation.is_public === false) {
+    throw new ShareError("blocked", "This share link is not public");
   }
 
-  const conversation = asRecord(serverResponse.data);
-  const nodes = conversation?.linear_conversation;
-  if (!conversation || !Array.isArray(nodes)) {
+  const nodes = conversation.linear_conversation;
+  if (!Array.isArray(nodes)) {
     throw new ShareError(
       "format-changed",
       "The share payload no longer contains a linear_conversation array",
     );
   }
 
+  const model =
+    asString(conversation.default_model_slug)?.trim() ||
+    asString(asRecord(conversation.model)?.slug)?.trim() ||
+    null;
+
   return {
     shareId: ref.shareId,
     url: ref.url,
     title: asString(conversation.title)?.trim() || "(untitled share)",
-    model: asString(asRecord(conversation.model)?.slug) ?? null,
+    model,
     messages: normalizeMessages(nodes),
   };
 }

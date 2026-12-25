@@ -69,9 +69,9 @@ Tool parameters mirror the command:
 
 - Only public `chatgpt.com/share/<uuid>` links are supported. Private links and
   `share/e/...` URLs are not.
-- The reader uses the share page's React Router data route (`<share-id>.data`),
-  which is not a documented API. A format change is reported as
-  `format-changed` instead of returning an empty conversation.
+- The reader uses chatgpt.com's anonymous share JSON endpoint
+  (`/backend-anon/share/<id>`), which is not a documented API. A format change
+  is reported as `format-changed` instead of returning an empty conversation.
 - A fetched share becomes part of the session transcript and is sent to the
   model. Only load shares you are comfortable exposing to your provider.
 
